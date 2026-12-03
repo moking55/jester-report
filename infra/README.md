@@ -27,6 +27,24 @@ team: anyone can lock a username out for 15 minutes from any machine. Leave it `
 without the proxy, or anyone could fake the header. `infra/.env` holds real secrets and is
 git-ignored. The contract is served at `/v1/openapi.yaml`.
 
+### Large documents
+
+A long register (thousands of table rows) needs more time and bigger limits than the defaults. All are set in
+`infra/.env`; unset, each keeps its default.
+
+| Variable | Default | What it limits |
+| --- | --- | --- |
+| `JESTER_MAX_REQUEST_BYTES` | 10485760 (10 MiB) | the body of a request (`params` + `data`) |
+| `JESTER_BIND_TIMEOUT_S` | 10 | preparing the data and filling the template; past it the render answers `504 RENDER_TIMEOUT` |
+| `JESTER_QUEUE_WAIT_S` | 10 | waiting for a free render slot; past it `503` |
+| `JESTER_MAX_CONCURRENT` | 6 | renders at the same time, per api process |
+| `JESTER_ENGINE_TIMEOUT_S` | 30 | Gotenberg making the PDF; also Gotenberg's own `--api-timeout` |
+| `JESTER_ENGINE_MAX_BYTES` | 20971520 (20 MiB) | the filled-in HTML and the request sent to Gotenberg |
+
+A render can take up to queue + bind + engine seconds. Every proxy in front of the api (nginx, Cloudflare, the
+caller's own HTTP client) must wait longer than that, or the caller gets the proxy's timeout instead of the PDF.
+Cloudflare waits about 100 s, so the api logs a warning at start-up when the three add up to more than 90 s.
+
 ## MCP connector (claude.ai, optional)
 
 The `mcp` service (profile `mcp`, [SPEC-mcp.md](../SPEC-mcp.md)) lets people build report drafts from claude.ai with
