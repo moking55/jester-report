@@ -79,6 +79,14 @@ async def test_endless_template_times_out(setup, pool, clock):
     assert (err.code, err.http_status, err.retryable) == ("RENDER_TIMEOUT", 504, True)
 
 
+async def test_rendered_html_over_the_limit_is_422(setup, pool, clock):
+    store, _, _ = setup
+    async with EngineClient(BASE) as engine:
+        small = RenderService(store, engine, pool, RenderSettings(max_output_bytes=500), clock)
+        err = await failure(small.render("quote", "published", PARAMS, SAMPLE, ALICE))
+    assert err.http_status == 422 and "OUTPUT_TOO_LARGE" in {p.code for p in err.problems}
+
+
 @pytest.mark.parametrize(
     ("response", "code", "status", "retryable"),
     [

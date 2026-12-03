@@ -163,3 +163,51 @@ def test_settings_from_env():
     }
     s = Settings.from_env(env)
     assert (s.workers, s.studio_key, s.max_request_bytes) == (1, None, 10 * 1024 * 1024)
+
+
+SETTINGS_ENV = {
+    "DATABASE_URL": "postgresql://x",
+    "JESTER_S3_ENDPOINT": "http://s3",
+    "JESTER_S3_BUCKET": "b",
+    "JESTER_S3_ACCESS_KEY": "k",
+    "JESTER_S3_SECRET_KEY": "s",
+    "GOTENBERG_URL": "http://g",
+}
+
+
+def test_render_limits_default_to_the_values_before_v1_19():
+    s = Settings.from_env(SETTINGS_ENV)
+    assert (s.bind_timeout_s, s.queue_wait_s, s.max_concurrent) == (10.0, 10.0, 6)
+    assert (s.engine_timeout_s, s.engine_max_bytes) == (30.0, 20 * 1024 * 1024)
+    assert s.time_budget_warning() is None
+
+
+def test_render_limits_from_env():
+    s = Settings.from_env(
+        {
+            **SETTINGS_ENV,
+            "JESTER_BIND_TIMEOUT_S": "20",
+            "JESTER_QUEUE_WAIT_S": "2.5",
+            "JESTER_MAX_CONCURRENT": "3",
+            "JESTER_ENGINE_TIMEOUT_S": "60",
+            "JESTER_ENGINE_MAX_BYTES": str(32 * 1024 * 1024),
+        }
+    )
+    assert (s.bind_timeout_s, s.queue_wait_s, s.max_concurrent) == (20.0, 2.5, 3)
+    assert (s.engine_timeout_s, s.engine_max_bytes) == (60.0, 32 * 1024 * 1024)
+    assert s.time_budget_warning() is None  # 82.5 s
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc", "1.5"])
+def test_render_limits_must_be_positive_numbers(value):
+    name = "JESTER_MAX_CONCURRENT"  # an int: 1.5 is refused too
+    with pytest.raises(RuntimeError, match=name):
+        Settings.from_env({**SETTINGS_ENV, name: value})
+    if value != "1.5":
+        with pytest.raises(RuntimeError, match="JESTER_ENGINE_TIMEOUT_S"):
+            Settings.from_env({**SETTINGS_ENV, "JESTER_ENGINE_TIMEOUT_S": value})
+
+
+def test_time_budget_over_90_s_is_warned():
+    s = Settings.from_env({**SETTINGS_ENV, "JESTER_ENGINE_TIMEOUT_S": "75"})
+    assert "95 s, more than 90 s" in s.time_budget_warning()
