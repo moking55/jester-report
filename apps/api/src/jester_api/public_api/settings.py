@@ -24,6 +24,12 @@ class Settings:
     engine_image: str = "jester/gotenberg:9.4.1-th1"
     workers: int = 2
     contract_path: Path = DEFAULT_CONTRACT
+    # v1.19: large documents (SPEC-render-service.md v1.19); unset = the values before v1.19
+    bind_timeout_s: float = 10.0
+    queue_wait_s: float = 10.0
+    max_concurrent: int = 6
+    engine_timeout_s: float = 30.0
+    engine_max_bytes: int = 20 * 1024 * 1024  # the engine request and the rendered HTML
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -45,4 +51,35 @@ class Settings:
             max_request_bytes=int(env.get("JESTER_MAX_REQUEST_BYTES", 10 * 1024 * 1024)),
             engine_image=env.get("JESTER_ENGINE_IMAGE", "jester/gotenberg:9.4.1-th1"),
             workers=int(env.get("JESTER_API_WORKERS", 2)),
+            bind_timeout_s=_positive(env, "JESTER_BIND_TIMEOUT_S", 10.0, float),
+            queue_wait_s=_positive(env, "JESTER_QUEUE_WAIT_S", 10.0, float),
+            max_concurrent=int(_positive(env, "JESTER_MAX_CONCURRENT", 6, int)),
+            engine_timeout_s=_positive(env, "JESTER_ENGINE_TIMEOUT_S", 30.0, float),
+            engine_max_bytes=int(_positive(env, "JESTER_ENGINE_MAX_BYTES", 20 * 1024 * 1024, int)),
         )
+
+    def time_budget_warning(self) -> str | None:
+        """Queue + bind + engine can outlast what a caller behind a proxy waits (HIS: Cloudflare ~100 s)."""
+        total = self.queue_wait_s + self.bind_timeout_s + self.engine_timeout_s
+        if total <= TIME_BUDGET_S:
+            return None
+        return (
+            f"JESTER_QUEUE_WAIT_S + JESTER_BIND_TIMEOUT_S + JESTER_ENGINE_TIMEOUT_S = {total:g} s, "
+            f"more than {TIME_BUDGET_S} s: a proxy in front may cut renders off first"
+        )
+
+
+TIME_BUDGET_S = 90
+
+
+def _positive(env: Mapping[str, str], name: str, default: float, kind: type[float]) -> float:
+    raw = env.get(name)
+    if not raw:
+        return default
+    try:
+        value = kind(raw)
+    except ValueError:
+        value = kind(0)
+    if value <= 0:
+        raise RuntimeError(f"{name} must be a positive {'whole number' if kind is int else 'number'}")
+    return value

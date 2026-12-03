@@ -8,6 +8,7 @@ too (fail closed). The engine's allow-list is the second layer.
 
 from __future__ import annotations
 
+import bisect
 import html
 import re
 from collections.abc import Iterable, Mapping
@@ -87,8 +88,10 @@ class _Scan:
     def html(self, name: str, text: str) -> None:
         masked = _HTML_COMMENT.sub(lambda m: " " * len(m.group()), text)
         tags = list(_TAG.finditer(masked))
+        tag_starts = [t.start() for t in tags]  # finditer: sorted, never overlapping
         for start in (m.start() for m in _TAG_START.finditer(masked)):
-            if not any(t.start() <= start < t.end() for t in tags):
+            i = bisect.bisect_right(tag_starts, start) - 1  # the only tag that can hold `start`
+            if i < 0 or start >= tags[i].end():
                 self._reject("markup that cannot be checked (unbalanced quotes or a stray '<')", name)
         for tag in tags:
             tag_name = tag.group(1).lower()

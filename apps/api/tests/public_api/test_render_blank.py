@@ -16,9 +16,9 @@ def seen_meta(monkeypatch):
     seen: dict = {}
     real = module.run_in_worker
 
-    async def spy(definition, files, assets, params, data, meta, *, timeout_s):
+    async def spy(definition, files, assets, params, data, meta, **kw):
         seen.update(meta)
-        return await real(definition, files, assets, params, data, meta, timeout_s=timeout_s)
+        return await real(definition, files, assets, params, data, meta, **kw)
 
     monkeypatch.setattr(module, "run_in_worker", spy)
     return seen

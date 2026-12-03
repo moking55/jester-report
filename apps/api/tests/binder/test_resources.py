@@ -1,6 +1,9 @@
+import random
+import time
+
 import pytest
 
-from jester_api.binder.resources import check_resources
+from jester_api.binder.resources import _HTML_COMMENT, _TAG, _TAG_START, check_resources
 
 FILES = {
     "report.css": "body { font-size: 16pt; }\n.x { background: url(bg.png); }\n",
@@ -104,3 +107,50 @@ def test_static_css_problems_have_lines():
         '<link href="report.css">', files={"report.css": "a{}\nb { background: url(nope.png) }"}
     )
     assert [(p.file, p.line) for p in problems] == [("report.css", 2)]
+
+
+def _old_stray_count(text):
+    """The pre-v1.19 check, kept as the reference: a tag start that no tag covers."""
+    masked = _HTML_COMMENT.sub(lambda m: " " * len(m.group()), text)
+    tags = list(_TAG.finditer(masked))
+    return sum(
+        not any(t.start() <= s < t.end() for t in tags)
+        for s in (m.start() for m in _TAG_START.finditer(masked))
+    )
+
+
+STRAY = "markup that cannot be checked (unbalanced quotes or a stray '<')"
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        '<a title="x>y',  # unbalanced quote: no tag at all
+        '<p>x</p><b title="y',  # after the last tag
+        '<b title="y <i>z</i>',  # the quote swallows the rest
+        "<p><!-- <b --></p>",  # inside a comment: not a tag start
+        '<p title="<b>">x</p>',  # inside an attribute value: covered by <p>
+        "<a <p>x</p>",  # the tag pattern reads `<a <p>` as one tag
+        "<i>1</i><b c=\"<\"><u x='<' <s>",
+    ],
+)
+def test_stray_check_matches_the_reference(html):
+    problems, _, _ = scan(html)
+    assert [p.message for p in problems if p.message == STRAY] == [STRAY] * _old_stray_count(html)
+
+
+def test_stray_check_matches_the_reference_on_random_markup():
+    rng = random.Random(119)
+    pieces = ["<p>", "</p>", "<b ", '"', "'", ">", "<", "x", " ", "<!--", "-->", "<i a='1'>", "</i>"]
+    for _ in range(2000):
+        html = "".join(rng.choice(pieces) for _ in range(rng.randint(1, 12)))
+        problems, _, _ = scan(html)
+        assert sum(p.message == STRAY for p in problems) == _old_stray_count(html), html
+
+
+def test_a_long_table_is_checked_in_linear_time():
+    # v1.19: the stray-'<' check was O(tags x starts); 20,000 rows took over an hour
+    row = '<tr><td class="c">AN000001</td><td>สมชาย ใจดี</td><td><span>2026-01-01</span></td></tr>'
+    started = time.monotonic()
+    problems, _, _ = scan("<table>" + row * 20_000 + "</table>")
+    assert problems == [] and time.monotonic() - started < 2

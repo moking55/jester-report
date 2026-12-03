@@ -110,16 +110,28 @@ async def build_services(settings: Settings) -> Services:
         settings.s3_endpoint, settings.s3_bucket, settings.s3_access_key, settings.s3_secret_key
     )
     await blobs.ensure_bucket()
-    engine = EngineClient(settings.gotenberg_url)
+    engine = EngineClient(
+        settings.gotenberg_url,
+        timeout_s=settings.engine_timeout_s,
+        max_request_bytes=settings.engine_max_bytes,
+    )
     store = TemplateStore(pool, blobs)
     auth = Auth(pool)
     render = RenderService(
         store,
         engine,
         pool,
-        RenderSettings(engine_image=settings.engine_image),
+        RenderSettings(
+            engine_image=settings.engine_image,
+            bind_timeout_s=settings.bind_timeout_s,
+            queue_wait_s=settings.queue_wait_s,
+            max_concurrent=settings.max_concurrent,
+            max_output_bytes=settings.engine_max_bytes,
+        ),
         documents=S3DocumentFiles(blobs.client, blobs.bucket),
     )
+    if warning := settings.time_budget_warning():
+        log.warning(warning)
     token = await auth.prepare_setup()
     if token:
         banner = "=" * 72

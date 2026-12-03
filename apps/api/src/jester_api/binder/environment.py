@@ -23,11 +23,17 @@ from ..data_prep import formatters
 from ..report_definition.problems import Problem, error, warning
 
 _QUOTED = re.compile(r"'([^']*)'")
-MAX_OUTPUT_BYTES = 20 * 1024 * 1024  # same limit as engine-client's request size
+MAX_OUTPUT_BYTES = (
+    20 * 1024 * 1024
+)  # default; v1.19: JESTER_ENGINE_MAX_BYTES sets it with the engine's request size
 
 
 class TooLarge(Exception):
     pass
+
+
+def too_large(limit: int, file: str) -> Problem:
+    return error("OUTPUT_TOO_LARGE", f"rendered documents are larger than {limit / 2**20:g} MB", file=file)
 
 
 class BindEnvironment(SandboxedEnvironment):
@@ -127,7 +133,7 @@ def _raised_in(exc: BaseException, path: str) -> bool:
 
 
 def render(
-    env: BindEnvironment, name: str, context: Mapping[str, Any], budget: int
+    env: BindEnvironment, name: str, context: Mapping[str, Any], budget: int, limit: int = MAX_OUTPUT_BYTES
 ) -> tuple[str | None, list[Problem]]:
     """Render one draft file, streaming, stopping once output passes `budget` bytes."""
     out: list[str] = []
@@ -139,7 +145,7 @@ def render(
                 raise TooLarge
             out.append(chunk)
     except TooLarge:
-        return None, [error("OUTPUT_TOO_LARGE", "rendered documents are larger than 20 MB", file=name)]
+        return None, [too_large(limit, name)]
     except Exception as exc:  # every template failure becomes a problem; nothing reaches the caller raw
         return None, [_problem(exc, name, env)]
     return "".join(out), []

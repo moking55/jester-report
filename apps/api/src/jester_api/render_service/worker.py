@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..binder import Bound, bind
+from ..binder.environment import MAX_OUTPUT_BYTES
 from ..data_prep import prepare
 from ..report_definition.loader import ReportDefinition
 from ..report_definition.problems import AssetInfo, Problem, error
@@ -48,11 +49,12 @@ def _job(
     params: Mapping[str, Any],
     data: Any,
     meta: Mapping[str, Any],
+    max_output_bytes: int,
 ) -> WorkerResult:
     prepared = prepare(definition, params, data, meta, blank=bool(meta.get("blank")))
     if prepared.prepared is None:
         return WorkerResult(None, prepared.problems)
-    bound = bind(definition, files, assets, prepared.prepared)
+    bound = bind(definition, files, assets, prepared.prepared, max_output_bytes)
     return WorkerResult(bound.bound, [*prepared.problems, *bound.problems])
 
 
@@ -115,9 +117,10 @@ async def run_in_worker(
     meta: Mapping[str, Any],
     *,
     timeout_s: float,
+    max_output_bytes: int = MAX_OUTPUT_BYTES,
 ) -> WorkerResult:
     """prepare + bind in a fresh process; raises WorkerTimeout after `timeout_s` (the process is killed)."""
-    args = (definition, dict(files), dict(assets), dict(params), data, dict(meta))
+    args = (definition, dict(files), dict(assets), dict(params), data, dict(meta), max_output_bytes)
     return await asyncio.to_thread(_run_blocking, timeout_s, args)  # waiting must not block the event loop
 
 
