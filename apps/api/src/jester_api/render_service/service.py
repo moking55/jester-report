@@ -22,6 +22,7 @@ from pypdf import PdfReader
 
 from ..auth import Principal
 from ..binder import Bound
+from ..binder.environment import MAX_OUTPUT_BYTES
 from ..engine_client import EngineClient, EngineError, EngineResult, RenderFile
 from ..report_definition import DefinitionInput, load_definition
 from ..report_definition.lint import engine_font_candidates
@@ -56,6 +57,7 @@ class RenderSettings:
     queue_wait_s: float = 10.0
     engine_image: str = "jester/gotenberg:9.4.1-th1"
     definition_cache: int = 64
+    max_output_bytes: int = MAX_OUTPUT_BYTES  # v1.19: rendered HTML, the same limit as the engine request
     asset_cache_bytes: int = 64 * 1024 * 1024
 
 
@@ -233,6 +235,7 @@ class RenderService:
                 data,
                 meta,
                 timeout_s=self._settings.bind_timeout_s,
+                max_output_bytes=self._settings.max_output_bytes,
             )
         except WorkerTimeout:
             raise RenderError(
@@ -542,6 +545,7 @@ class RenderService:
                 data,
                 meta,
                 timeout_s=self._settings.bind_timeout_s,
+                max_output_bytes=self._settings.max_output_bytes,
             )
         except WorkerTimeout:
             return [

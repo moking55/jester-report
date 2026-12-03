@@ -14,10 +14,10 @@ QUOTE_PARAMS = {"quoteId": "Q-DEMO-001", "docDate": "2026-11-12"}
 SALES_PARAMS = {"from": "2026-11-01", "toExclusive": "2026-12-01"}
 
 
-def bound_fixture(name, params, data=None):
+def bound_fixture(name, params, data=None, **kw):
     definition = load_fixture(name)
     prepared = prepare(definition, params, data if data is not None else sample(name), {}).prepared
-    return bind(definition, fixture_files(name), ASSETS, prepared)
+    return bind(definition, fixture_files(name), ASSETS, prepared, **kw)
 
 
 def test_quotation_binds_to_engine_files():
@@ -58,13 +58,9 @@ def test_errors_from_every_part_come_back_together():
     }
 
 
-def test_output_budget_is_shared_by_all_parts(monkeypatch):
-    import sys
-
-    bind_module = sys.modules["jester_api.binder.bind"]  # the package re-exports the function under this name
+def test_output_budget_is_shared_by_all_parts():
     # rendered template.html (~1.3 KB) fits alone; what it leaves is too little for header and footer
-    monkeypatch.setattr(bind_module, "MAX_OUTPUT_BYTES", 1350)
-    result = bound_fixture("quotation", QUOTE_PARAMS)
+    result = bound_fixture("quotation", QUOTE_PARAMS, max_output_bytes=1350)
     assert result.problems and {p.code for p in result.problems} == {"OUTPUT_TOO_LARGE"}
     assert "template.html" not in {p.file for p in result.problems}
 

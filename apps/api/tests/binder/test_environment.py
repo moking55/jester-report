@@ -76,6 +76,12 @@ def test_data_is_escaped(value):
     assert "<b>" not in out and "<script>" not in out and '" onerror' not in out
 
 
+def test_output_limit_message_names_the_limit():
+    env = BindEnvironment({"t.html": "{{ s }}"})
+    _, problems = render(env, "t.html", {"s": "y" * 100}, 50, limit=3 * 2**20)
+    assert [p.message for p in problems] == ["rendered documents are larger than 3 MB"]
+
+
 def test_output_limit_stops_streaming():
     out, problems, _ = run(
         {"t.html": "{% for i in range(1000) %}{{ s }}{% endfor %}"}, ctx={"s": "y" * 100}, budget=5000

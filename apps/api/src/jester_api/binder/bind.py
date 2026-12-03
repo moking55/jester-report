@@ -37,17 +37,18 @@ def bind(
     files: Mapping[str, str],
     assets: Mapping[str, AssetInfo],
     prepared: Prepared,
+    max_output_bytes: int = MAX_OUTPUT_BYTES,
 ) -> BindResult:
     report = definition.report
     env = BindEnvironment({n: t for n, t in files.items() if n.endswith(".html")})
     context = prepared.template_context()
     problems: list[Problem] = []
     rendered: dict[str, str] = {}
-    budget = MAX_OUTPUT_BYTES  # for all parts together
+    budget = max_output_bytes  # for all parts together
     for name in PARTS:
         if name not in files and name != "template.html":  # template.html missing is reported, not skipped
             continue
-        out, found = render(env, name, context, budget)
+        out, found = render(env, name, context, budget, max_output_bytes)
         problems += found  # every part is rendered, so all their errors come back at once
         if out is not None:
             rendered[name] = out

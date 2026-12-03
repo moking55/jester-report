@@ -40,9 +40,9 @@ async def test_render_with_an_api_key(api, published, monkeypatch):
     seen = {}
     real = module.run_in_worker
 
-    async def spy(definition, files, assets, params, data, meta, *, timeout_s):
+    async def spy(definition, files, assets, params, data, meta, **kw):
         seen["data"] = data
-        return await real(definition, files, assets, params, data, meta, timeout_s=timeout_s)
+        return await real(definition, files, assets, params, data, meta, **kw)
 
     monkeypatch.setattr(module, "run_in_worker", spy)
 
